@@ -14,3 +14,9 @@ calico_typha_enabled: false
 
 master_node: 1
 worker_node: 1
+
+k3s_version: "v1.28.8+k3s1"
+cluster_context: "k3s-dev"
+kubeconfig: "~/.kube/config"
+extra_server_args: ""
+extra_agent_args: ""
