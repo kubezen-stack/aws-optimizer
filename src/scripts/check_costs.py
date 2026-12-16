@@ -28,7 +28,7 @@ YESTERDAY   = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
 MONTH_START = datetime.utcnow().replace(day=1).strftime("%Y-%m-%d")
 
 # Days of history given to the anomaly detector (it needs at least 21).
-HISTORY_DAYS  = 90
+HISTORY_DAYS  = 180
 HISTORY_START = (datetime.utcnow() - timedelta(days=HISTORY_DAYS)).strftime("%Y-%m-%d")
 # Cost Explorer settles a day late, so the job reports the day before yesterday.
 REPORT_DAY    = (datetime.utcnow() - timedelta(days=2)).date()

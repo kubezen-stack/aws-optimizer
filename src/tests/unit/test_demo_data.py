@@ -5,7 +5,17 @@ import pytest
 from app.services.anomaly_advice import advise
 from app.services.anomaly_explain import explain_spike, parse_usage_costs
 from app.services.anomaly_service import detect_anomalies
-from app.services.demo_data import BILL, SPIKE_SERVICE, SPIKE_USAGE_TYPE, DemoAdviceClient, DemoCostExplorer
+from app.services.demo_data import (
+    BILL,
+    DEMO_HISTORY_DAYS,
+    DEMO_INSTANCES,
+    DEMO_SPIKES,
+    SPIKE_SERVICE,
+    SPIKE_USAGE_TYPE,
+    DemoAdviceClient,
+    DemoCostExplorer,
+)
+from app.services.rightsizing_service import recommend_all
 
 SPIKE_DAY = date(2026, 11, 18)
 TODAY = SPIKE_DAY + timedelta(days=2)
@@ -58,6 +68,33 @@ def test_the_same_day_always_costs_the_same():
 def test_the_detector_flags_the_spike_day():
     flagged = {(a.service, a.day) for a in detect_anomalies(_daily(GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}]))}
     assert (SPIKE_SERVICE, SPIKE_DAY) in flagged
+
+
+def test_demo_data_has_three_spikes_over_six_months():
+    assert DEMO_HISTORY_DAYS == 180
+    assert len(DEMO_SPIKES) == 3
+    flagged = {
+        (anomaly.service, anomaly.day)
+        for anomaly in detect_anomalies(
+            CE.get_cost_and_usage(
+                TimePeriod={"Start": str(SPIKE_DAY - timedelta(days=DEMO_HISTORY_DAYS)), "End": str(TODAY)},
+                Granularity="DAILY",
+                Metrics=["UnblendedCost"],
+                GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+            )["ResultsByTime"]
+        )
+    }
+    assert len([day for _, day in flagged]) >= 2
+
+
+def test_demo_fleet_has_four_distinct_cpu_profiles():
+    recommendations = {r.name: r.action for r in recommend_all(DEMO_INSTANCES)}
+    assert recommendations == {
+        "idle-worker": "idle",
+        "oversized-api": "downsize",
+        "overloaded-worker": "upsize",
+        "normal-api": "keep",
+    }
 
 
 def test_the_breakdown_names_the_spiking_usage_type():

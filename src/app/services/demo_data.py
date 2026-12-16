@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 from app.services.anomaly_advice import load_playbook
 from app.services.anomaly_explain import Driver
 from app.services.anomaly_service import Anomaly
+from app.services.rightsizing_service import InstanceMetrics
 
 Key = Tuple[str, str]  # (usage type, region)
 
@@ -38,6 +39,57 @@ SPIKE_SERVICE = "EC2 - Other"
 SPIKE_USAGE_TYPE = "USE1-NatGateway-Bytes"
 SPIKE_FACTOR = 60.0
 
+DEMO_HISTORY_DAYS = 180
+
+# Each entry is an offset from the report day.  EC2, RDS and NAT Gateway
+# therefore keep producing the same three demo spikes when the report day moves.
+DEMO_SPIKES = (
+    ("Amazon Elastic Compute Cloud - Compute", "USE1-BoxUsage:t3.medium", -45, 8.0),
+    ("Amazon Relational Database Service", "USE1-InstanceUsage:db.t3.small", -24, 12.0),
+    (SPIKE_SERVICE, SPIKE_USAGE_TYPE, 0, SPIKE_FACTOR),
+)
+
+
+def _cpu_series(base_avg: float, base_peak: float, hours: int, seed: str) -> Tuple[List[float], List[float]]:
+    rng = random.Random(seed)
+    averages: List[float] = []
+    maxima: List[float] = []
+    for hour in range(hours):
+        time_of_day = 0.15 * (1.0 if 8 <= (hour % 24) <= 18 else -0.5)
+        avg = max(0.0, min(100.0, base_avg + rng.gauss(0.0, max(0.5, base_avg * 0.08)) + time_of_day))
+        peak = max(avg, min(100.0, base_peak + rng.gauss(0.0, max(0.8, base_peak * 0.05))))
+        averages.append(round(avg, 2))
+        maxima.append(round(peak, 2))
+    return averages, maxima
+
+
+DEMO_INSTANCE_HOURS = 24 * 14
+
+
+def demo_instance_metrics(hours: int = DEMO_INSTANCE_HOURS) -> List[InstanceMetrics]:
+    """Four servers covering idle, oversized, overloaded and normal CPU usage."""
+    profiles = (
+        ("i-demo-idle", "idle-worker", "m5.2xlarge", 1.5, 4.0),
+        ("i-demo-oversized", "oversized-api", "m5.xlarge", 10.0, 25.0),
+        ("i-demo-overloaded", "overloaded-worker", "m5.large", 88.0, 99.0),
+        ("i-demo-normal", "normal-api", "m5.xlarge", 45.0, 70.0),
+    )
+    result = []
+    for instance_id, name, instance_type, avg, peak in profiles:
+        hourly_avg, hourly_max = _cpu_series(avg, peak, hours, instance_id)
+        result.append(InstanceMetrics(
+            instance_id=instance_id,
+            name=name,
+            instance_type=instance_type,
+            region=REGION,
+            hourly_avg=hourly_avg,
+            hourly_max=hourly_max,
+        ))
+    return result
+
+
+DEMO_INSTANCES = demo_instance_metrics()
+
 
 def _day(value: str) -> date:
     return datetime.strptime(value[:10], "%Y-%m-%d").date()
@@ -57,8 +109,12 @@ class DemoCostExplorer:
     def cost(self, service: str, usage_type: str, day: date) -> float:
         base = BILL[service][usage_type]
         noise = random.Random(f"{self.seed}|{usage_type}|{day}").gauss(1.0, 0.04)
-        spiked = day == self.spike_day and usage_type == SPIKE_USAGE_TYPE
-        return base * max(noise, 0.5) * (SPIKE_FACTOR if spiked else 1.0)
+        factor = 1.0
+        for spike_service, spike_usage_type, offset, spike_factor in DEMO_SPIKES:
+            if service == spike_service and usage_type == spike_usage_type and day == self.spike_day + timedelta(days=offset):
+                factor = spike_factor
+                break
+        return base * max(noise, 0.5) * factor
 
     def get_cost_and_usage(self, **params) -> dict:
         start, end = _day(params["TimePeriod"]["Start"]), _day(params["TimePeriod"]["End"])

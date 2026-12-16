@@ -259,7 +259,7 @@ DEMO=1 TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... PYTHONPATH=src python src/scr
 DEMO=1 LLM_API_KEY=... LLM_MODEL=gpt-4o-mini PYTHONPATH=src python src/scripts/check_costs.py
 ```
 
-The invented bill has five services with steady costs and a spike in NAT Gateway traffic two days ago. The run takes a few seconds and calls no AWS API. Every demo message starts with a `DEMO` line; without an API key the advice is written by a script (and says so), with a key it comes from the model and goes through the same checks as in production.
+The invented bill covers six months of EC2, RDS, S3 and NAT Gateway costs, with three spikes for the anomaly detector. The run includes four demo EC2 CPU profiles: idle, oversized, overloaded and normal. It takes a few seconds and calls no AWS API. Every demo cost message starts with a `DEMO` line; without an API key the advice is written by a script (and says so), with a key it comes from the model and goes through the same checks as in production.
 
 ---
 
