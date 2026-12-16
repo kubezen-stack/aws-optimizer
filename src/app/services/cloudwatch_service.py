@@ -1,5 +1,6 @@
 import datetime
 import logging
+import os
 from typing import Dict, List, Optional
 
 import boto3
@@ -17,6 +18,26 @@ PERIOD_SECONDS = 3600
 
 
 class AWSInfraService(AWSCostService):
+    def collect_instance_metrics(self, regions: List[str], days: int = 14) -> List[InstanceMetrics]:
+        if os.getenv("DEMO") == "1":
+            from app.services.demo_data import demo_instance_metrics
+
+            hourly_count = 24 * days
+            return [
+                InstanceMetrics(
+                    instance_id=m.instance_id,
+                    name=m.name,
+                    instance_type=m.instance_type,
+                    region=region,
+                    hourly_avg=m.hourly_avg[:hourly_count] if hourly_count < len(m.hourly_avg) else m.hourly_avg,
+                    hourly_max=m.hourly_max[:hourly_count] if hourly_count < len(m.hourly_max) else m.hourly_max,
+                )
+                for region in regions
+                for m in demo_instance_metrics(hourly_count)
+            ]
+
+        return self._collect_instance_metrics_real(regions, days)
+
     def _regional_client(self, service: str, region: str):
         credentials = self._get_credentials()
         return boto3.client(
@@ -83,7 +104,7 @@ class AWSInfraService(AWSCostService):
                     break
         return history
 
-    def collect_instance_metrics(self, regions: List[str], days: int = 14) -> List[InstanceMetrics]:
+    def _collect_instance_metrics_real(self, regions: List[str], days: int = 14) -> List[InstanceMetrics]:
         collected: List[InstanceMetrics] = []
         for region in regions:
             try:

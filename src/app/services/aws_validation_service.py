@@ -1,10 +1,14 @@
 import boto3
 import logging
+import os
 from typing import Tuple, Optional
 
 logger = logging.getLogger(__name__)
 
 def validate_aws_role(role_arn: str, external_id: str) -> Tuple[bool, Optional[str]]:
+    if os.getenv("DEMO") == "1":
+        return True, None
+
     try:
         sts_client = boto3.client("sts")
         response = sts_client.assume_role(

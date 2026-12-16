@@ -5,6 +5,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 import logging
 import threading
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,17 @@ class AWSCostService:
         _retried: bool = False
     ) -> List[Dict]:
         """Get cost and usage data from AWS Cost Explorer"""
+        if os.getenv("DEMO") == "1":
+            from app.services.demo_data import DemoCostExplorer
+
+            end = datetime.datetime.strptime(end_date, "%Y-%m-%d").date()
+            return DemoCostExplorer(end - datetime.timedelta(days=2)).get_cost_and_usage(
+                TimePeriod={"Start": start_date, "End": end_date},
+                Granularity=granularity,
+                Metrics=metrics or ["UnblendedCost"],
+                GroupBy=group_by,
+            )["ResultsByTime"]
+
         client = self._get_cost_explorer_client()
 
         if metrics is None:
@@ -121,6 +133,33 @@ class AWSCostService:
         metrics: Optional[List[str]] = None
     ) -> List[Dict]:
         """Get cost forecast from AWS Cost Explorer"""
+        if os.getenv("DEMO") == "1":
+            from app.services.demo_data import DemoCostExplorer
+
+            start = datetime.datetime.strptime(start_date, "%Y-%m-%d").date()
+            end = datetime.datetime.strptime(end_date, "%Y-%m-%d").date()
+            explorer = DemoCostExplorer(start - datetime.timedelta(days=2))
+            start_window = start - datetime.timedelta(days=30)
+            periods = explorer.get_cost_and_usage(
+                TimePeriod={"Start": str(start_window), "End": str(start)},
+                Granularity="MONTHLY",
+                Metrics=["UnblendedCost"],
+            )["ResultsByTime"]
+            monthly = float(periods[0]["Total"]["UnblendedCost"]["Amount"]) if periods else 0.0
+
+            forecast = []
+            month = start.replace(day=1)
+            while month < end:
+                next_month = (month.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+                forecast.append({
+                    "TimePeriod": {"Start": str(month), "End": str(min(next_month, end))},
+                    "MeanValue": f"{monthly:.2f}",
+                    "PredictionIntervalLowerBound": f"{monthly * 0.9:.2f}",
+                    "PredictionIntervalUpperBound": f"{monthly * 1.1:.2f}",
+                })
+                month = next_month
+            return forecast
+
         try:
             client = self._get_cost_explorer_client()
 

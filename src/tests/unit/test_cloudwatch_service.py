@@ -80,3 +80,17 @@ def test_access_denied_explains_missing_permissions():
     with patch("app.services.cloudwatch_service.boto3.client", side_effect=_clients(ec2, MagicMock())):
         with pytest.raises(ValueError, match="ec2:DescribeInstances and cloudwatch:GetMetricData"):
             _service().collect_instance_metrics(["us-east-1"])
+
+
+def test_demo_collects_four_server_profiles_without_boto(monkeypatch):
+    monkeypatch.setenv("DEMO", "1")
+    service = AWSInfraService(role_arn="arn:aws:iam::123456789012:role/Demo", external_id="demo")
+
+    with patch("app.services.cloudwatch_service.boto3.client") as mock_boto:
+        result = service.collect_instance_metrics(["us-east-1", "eu-west-1"], days=7)
+
+    assert len(result) == 8
+    assert {m.region for m in result} == {"us-east-1", "eu-west-1"}
+    assert {m.name for m in result} == {"idle-worker", "oversized-api", "overloaded-worker", "normal-api"}
+    assert all(len(m.hourly_avg) == 24 * 7 for m in result)
+    mock_boto.assert_not_called()

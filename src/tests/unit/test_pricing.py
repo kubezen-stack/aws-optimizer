@@ -6,7 +6,8 @@ import pytest
 from botocore.exceptions import ClientError
 
 from app.services.pricing import (
-    AWSPriceSource, PriceBook, PricingUnavailable, Product, UnsupportedRegion, location_for,
+    AWSPriceSource, DemoPriceSource, PriceBook, PricingUnavailable, Product, UnsupportedRegion,
+    get_price_source, location_for,
 )
 from tests import fake_pricing as fp
 from tests.fake_pricing import FIXTURES, FakePriceSource
@@ -123,3 +124,16 @@ async def test_api_errors_become_pricing_unavailable():
     source = AWSPriceSource(client=FakeBoto(error=error))
     with pytest.raises(PricingUnavailable):
         await source.get_products("AmazonEC2", {"a": "b"})
+
+
+def test_demo_price_source_is_selected_without_aws(monkeypatch):
+    monkeypatch.setenv("DEMO", "1")
+    assert isinstance(get_price_source(), DemoPriceSource)
+
+
+@pytest.mark.asyncio
+async def test_demo_price_source_finds_saved_ec2_example():
+    book = PriceBook(DemoPriceSource(), "us-east-1")
+    product = await book.ec2("m6i.large")
+    assert product is not None
+    assert product.on_demand().amount == fp.EC2_M6I_LARGE

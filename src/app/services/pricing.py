@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -157,10 +158,90 @@ class AWSPriceSource:
         return products
 
 
+class DemoPriceSource:
+    """Deterministic stand-in using the saved AWS example prices; no network access."""
+
+    def __init__(self):
+        self._products: List[tuple] = []
+        for code, family, attributes, hourly, unit, reserved in (
+            ("AmazonEC2", "Compute Instance", {
+                "instanceType": "m6i.large", "operatingSystem": "Linux", "tenancy": "Shared",
+                "preInstalledSw": "NA", "capacitystatus": "Used",
+            }, Decimal("0.115"), "Hrs", Decimal("0.07607")),
+            ("AmazonEC2", "Compute Instance", {
+                "instanceType": "m6g.large", "operatingSystem": "Linux", "tenancy": "Shared",
+                "preInstalledSw": "NA", "capacitystatus": "Used",
+            }, Decimal("0.092"), "Hrs", Decimal("0.0608")),
+            ("AmazonRDS", "Database Instance", {
+                "instanceType": "db.m6g.large", "databaseEngine": "PostgreSQL",
+                "deploymentOption": "Multi-AZ",
+            }, Decimal("0.379"), "Hrs", Decimal("0.2705")),
+            ("AmazonRDS", "Database Storage", {
+                "databaseEngine": "PostgreSQL", "deploymentOption": "Multi-AZ",
+                "volumeType": "General Purpose-GP3",
+            }, Decimal("0.274"), "GB-Mo", None),
+            ("AmazonElastiCache", "Cache Instance", {
+                "instanceType": "cache.m6g.large", "cacheEngine": "Redis",
+            }, Decimal("0.177"), "Hrs", Decimal("0.121")),
+            ("AWSELB", "Load Balancer-Application", {
+                "usagetype": "USE1-LoadBalancerUsage",
+            }, Decimal("0.027"), "Hrs", None),
+            ("AWSELB", "Load Balancer-Application", {
+                "usagetype": "USE1-LCUUsage",
+            }, Decimal("0.008"), "LCU-Hrs", None),
+            ("AmazonEC2", "NAT Gateway", {
+                "usagetype": "USE1-NatGateway-Hours",
+            }, Decimal("0.052"), "Hrs", None),
+            ("AmazonEC2", "NAT Gateway", {
+                "usagetype": "USE1-NatGateway-Bytes",
+            }, Decimal("0.052"), "GB", None),
+        ):
+            sku = "DEMO-" + (attributes.get("instanceType") or attributes.get("usagetype") or code)
+            terms = {"OnDemand": {f"{sku}.OD": {"priceDimensions": {f"{sku}.OD.D": {
+                "unit": unit, "pricePerUnit": {"USD": str(hourly)},
+            }}}}}
+            if reserved is not None:
+                terms["Reserved"] = {f"{sku}.RI": {
+                    "priceDimensions": {f"{sku}.RI.D": {
+                        "unit": "Hrs", "pricePerUnit": {"USD": str(reserved)},
+                    }},
+                    "termAttributes": {
+                        "LeaseContractLength": "1yr",
+                        "OfferingClass": "standard",
+                        "PurchaseOption": "No Upfront",
+                    },
+                }}
+            demo_attributes = {
+                "locationType": "AWS Region",
+                "location": "US East (N. Virginia)",
+                "productFamily": family,
+                **attributes,
+            }
+            self._products.append((
+                code,
+                Product(sku, demo_attributes, terms, "2026-11-01T00:00:00Z"),
+            ))
+
+    async def get_products(self, service_code: str, filters: Dict[str, str]) -> List[Product]:
+        matches = []
+        for code, product in self._products:
+            if code != service_code:
+                continue
+            if all(
+                key == "location"
+                or product.attributes.get(key) == value
+                for key, value in filters.items()
+            ):
+                matches.append(product)
+        return matches
+
+
 _default_source = AWSPriceSource()
 
 
 def get_price_source() -> PriceSource:
+    if os.getenv("DEMO") == "1":
+        return DemoPriceSource()
     return _default_source
 
 

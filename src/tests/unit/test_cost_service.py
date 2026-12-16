@@ -129,3 +129,30 @@ class TestGetCostForecast:
 
                 result = cost_service.get_cost_forecast("2024-02-01", "2024-05-01")
                 assert result == mock_forecast
+
+
+def test_demo_costs_do_not_call_boto(monkeypatch):
+    monkeypatch.setenv("DEMO", "1")
+    service = AWSCostService("arn:aws:iam::123456789012:role/Demo", "demo")
+
+    with patch("boto3.client") as mock_boto:
+        results = service.get_cost_and_usage(
+            "2026-10-01",
+            "2026-11-01",
+            granularity="DAILY",
+            group_by=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+        )
+
+    assert results
+    assert mock_boto.call_count == 0
+
+
+def test_demo_forecast_returns_monthly_results(monkeypatch):
+    monkeypatch.setenv("DEMO", "1")
+    service = AWSCostService("arn:aws:iam::123456789012:role/Demo", "demo")
+
+    with patch("boto3.client") as mock_boto:
+        forecast = service.get_cost_forecast("2026-12-01", "2027-03-01")
+
+    assert len(forecast) >= 3
+    assert mock_boto.call_count == 0

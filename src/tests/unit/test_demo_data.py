@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 import pytest
 
@@ -16,6 +17,7 @@ from app.services.demo_data import (
     DemoCostExplorer,
 )
 from app.services.rightsizing_service import recommend_all
+from app.services.aws_validation_service import validate_aws_role
 
 SPIKE_DAY = date(2026, 11, 18)
 TODAY = SPIKE_DAY + timedelta(days=2)
@@ -95,6 +97,18 @@ def test_demo_fleet_has_four_distinct_cpu_profiles():
         "overloaded-worker": "upsize",
         "normal-api": "keep",
     }
+
+
+def test_demo_role_validation_does_not_call_aws(monkeypatch):
+    monkeypatch.setenv("DEMO", "1")
+    with patch("app.services.aws_validation_service.boto3.client") as mock_boto:
+        valid, error = validate_aws_role(
+            "arn:aws:iam::123456789012:role/Demo",
+            "demo",
+        )
+    assert valid is True
+    assert error is None
+    mock_boto.assert_not_called()
 
 
 def test_the_breakdown_names_the_spiking_usage_type():
