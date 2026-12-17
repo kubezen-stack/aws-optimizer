@@ -1,6 +1,6 @@
 import hashlib
 import re
-from typing import List
+from typing import List, Optional
 import numpy as np
 
 
@@ -24,7 +24,7 @@ class FakeLLM:
             vec[int(hashlib.md5(word.encode()).hexdigest(), 16) % cls.DIM] += 1.0
         return vec.tolist()
 
-    async def embed(self, texts: List[str]) -> List[List[float]]:
+    async def embed(self, texts: List[str], task_type: Optional[str] = None) -> List[List[float]]:
         self.embedded.extend(texts)
         return [self.vector(t) for t in texts]
 

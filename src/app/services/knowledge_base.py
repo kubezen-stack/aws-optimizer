@@ -111,7 +111,7 @@ async def sync_catalog(
     vectors: List[List[float]] = []
     for offset in range(0, len(to_embed), EMBED_BATCH_SIZE):
         batch = to_embed[offset:offset + EMBED_BATCH_SIZE]
-        vectors.extend(await llm.embed([c.embedding_text for c in batch]))
+        vectors.extend(await llm.embed([c.embedding_text for c in batch], task_type="RETRIEVAL_DOCUMENT"))
 
     added = updated = 0
     now = datetime.utcnow()
@@ -155,7 +155,7 @@ async def retrieve_multi(
     if not rows or not queries:
         return []
 
-    vectors = await llm.embed(queries)
+    vectors = await llm.embed(queries, task_type="RETRIEVAL_QUERY")
     matrix = np.asarray([r.embedding for r in rows], dtype=float)
     row_norms = np.linalg.norm(matrix, axis=1)
 
@@ -182,7 +182,7 @@ async def retrieve(db: AsyncSession, llm: LLMClient, query: str, k: int = 6) -> 
     if not rows:
         return []
 
-    [query_vector] = await llm.embed([query])
+    [query_vector] = await llm.embed([query], task_type="RETRIEVAL_QUERY")
     matrix = np.asarray([r.embedding for r in rows], dtype=float)
     query_array = np.asarray(query_vector, dtype=float)
 

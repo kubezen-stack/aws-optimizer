@@ -72,6 +72,7 @@ async def client():
 async def test_user(db_session):
     user = User(
         id=uuid.uuid4(),
+        username="test",
         email="test@example.com",
         full_name="Test User",
         hashed_password=get_password_hash("password123"),
@@ -94,6 +95,7 @@ async def auth_headers(test_user):
 async def inactive_user(db_session):
     user = User(
         id=uuid.uuid4(),
+        username="inactive",
         email="inactive@example.com",
         full_name="Inactive User",
         hashed_password=get_password_hash("password123"),

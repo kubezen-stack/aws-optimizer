@@ -12,14 +12,21 @@ router = APIRouter()
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED, responses={500: {"description": "Помилка при збереженні у базу"}})
 async def register(user_create: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(User).where(User.email == user_create.email))
-    if result.scalar_one_or_none():
+    username_result = await db.execute(select(User).where(User.username == user_create.username))
+    if username_result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Користувач з таким username вже існує",
+        )
+    email_result = await db.execute(select(User).where(User.email == user_create.email))
+    if email_result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, 
             detail="Користувач з таким email вже існує"
         )
 
     new_user = User(
+        username=user_create.username,
         email=user_create.email,
         full_name=user_create.full_name,
         hashed_password=get_password_hash(user_create.password)
@@ -41,8 +48,11 @@ async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()], 
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    result = await db.execute(select(User).where(User.email == form_data.username))
+    result = await db.execute(select(User).where(User.username == form_data.username))
     user = result.scalar_one_or_none()
+    if not user:
+        result = await db.execute(select(User).where(User.email == form_data.username))
+        user = result.scalar_one_or_none()
 
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(

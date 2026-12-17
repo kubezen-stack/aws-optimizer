@@ -36,6 +36,7 @@ async def test_update_user_email(client, auth_headers):
 async def test_update_user_duplicate_email(client, auth_headers, db_session):
     other_user = User(
         id=uuid.uuid4(),
+        username="other",
         email="other@example.com",
         hashed_password=get_password_hash("password123"),
         is_active=True

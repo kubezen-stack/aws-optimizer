@@ -22,6 +22,16 @@ def make_client(handler):
     )
 
 
+def make_gemini_client(handler):
+    return OpenAICompatibleClient(
+        api_key="gemini-secret",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        model="gemini-chat",
+        embedding_model="gemini-embedding-001",
+        transport=httpx.MockTransport(handler),
+    )
+
+
 @pytest.mark.asyncio
 async def test_complete_json_sends_json_mode_and_returns_content():
     seen = {}
@@ -51,6 +61,34 @@ async def test_embed_returns_vectors_in_input_order():
         ]})
 
     assert await make_client(handler).embed(["a", "b"]) == [[1.0], [2.0]]
+
+
+@pytest.mark.asyncio
+async def test_gemini_embed_uses_native_batch_api_and_returns_values():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["api_key"] = request.headers.get("x-goog-api-key")
+        seen["authorization"] = request.headers.get("authorization")
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"embeddings": [{"values": [1.0]}, {"values": [2.0]}]})
+
+    client = make_gemini_client(handler)
+    vectors = await client.embed(["document", "query"], task_type="RETRIEVAL_QUERY")
+
+    assert vectors == [[1.0], [2.0]]
+    assert seen["url"] == (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-embedding-001:batchEmbedContents"
+    )
+    assert seen["api_key"] == "gemini-secret"
+    assert seen["authorization"] is None
+    assert seen["body"]["requests"][0] == {
+        "model": "models/gemini-embedding-001",
+        "content": {"parts": [{"text": "document"}]},
+        "taskType": "RETRIEVAL_QUERY",
+    }
 
 
 @pytest.mark.asyncio

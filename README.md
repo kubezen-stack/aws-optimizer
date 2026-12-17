@@ -230,7 +230,7 @@ cp src/dev/.env.example src/dev/.env
 
 # Start the full stack with Docker Compose
 cd src/dev
-docker-compose up -d
+docker compose up -d
 
 # Or run manually
 pip install -r src/requirements.txt
@@ -239,6 +239,8 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 API docs available at `http://localhost:8000/api/v1/openapi.json`.
+
+For the complete demo presentation flow, see [docs/DEMO.md](docs/DEMO.md).
 
 ---
 

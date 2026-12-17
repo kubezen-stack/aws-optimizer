@@ -210,7 +210,7 @@ async def test_unknown_account_returns_404(client, auth_headers):
 @pytest.mark.asyncio
 async def test_other_users_account_is_not_accessible(client, auth_headers, db_session):
     other = User(
-        id=uuid.uuid4(), email="other@example.com", hashed_password=get_password_hash("x" * 10),
+        id=uuid.uuid4(), username="other", email="other@example.com", hashed_password=get_password_hash("x" * 10),
         is_active=True, is_superuser=False,
     )
     db_session.add(other)

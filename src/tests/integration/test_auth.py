@@ -70,7 +70,7 @@ async def test_login_user(client):
     })
     
     response = await client.post("/api/v1/auth/login", data={
-        "username": email, 
+        "username": "login_test",
         "password": password
     })
     assert response.status_code == 200

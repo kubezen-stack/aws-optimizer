@@ -10,6 +10,7 @@ class BaseSchema(BaseModel):
     )
 
 class UserBase(BaseSchema):
+    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[A-Za-z0-9._-]+$")
     email: EmailStr
     full_name: Optional[str] = None
 

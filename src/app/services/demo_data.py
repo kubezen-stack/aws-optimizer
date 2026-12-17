@@ -209,7 +209,7 @@ class DemoAdviceClient:
             "questions": questions,
         })
 
-    async def embed(self, texts: List[str]) -> List[List[float]]:
+    async def embed(self, texts: List[str], task_type: Optional[str] = None) -> List[List[float]]:
         raise NotImplementedError("The demo advice client does not embed text")
 
     async def aclose(self) -> None:

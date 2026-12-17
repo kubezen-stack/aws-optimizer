@@ -3,9 +3,12 @@ provider can be swapped in one place (see get_llm_client)."""
 import logging
 import os
 from typing import List, Mapping, Optional, Protocol
+from urllib.parse import quote
+
 import httpx
 
 logger = logging.getLogger(__name__)
+GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
 class LLMError(Exception):
@@ -23,7 +26,7 @@ class LLMClient(Protocol):
     async def complete_json(self, system: str, user: str) -> str:
         """Return the model answer as a JSON string."""
 
-    async def embed(self, texts: List[str]) -> List[List[float]]:
+    async def embed(self, texts: List[str], task_type: Optional[str] = None) -> List[List[float]]:
         """Return one embedding vector per input text, in order."""
 
     async def aclose(self) -> None:
@@ -44,6 +47,11 @@ class OpenAICompatibleClient:
     ):
         self.model = model
         self.embedding_model = embedding_model
+        self._api_key = api_key
+        self._is_gemini = httpx.URL(base_url).host == "generativelanguage.googleapis.com"
+        self._gemini_client = (
+            httpx.AsyncClient(timeout=timeout, transport=transport) if self._is_gemini else None
+        )
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
@@ -81,14 +89,52 @@ class OpenAICompatibleClient:
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError("Unexpected chat completion response") from e
 
-    async def embed(self, texts: List[str]) -> List[List[float]]:
+    async def embed(self, texts: List[str], task_type: Optional[str] = None) -> List[List[float]]:
         if not texts:
             return []
-        data = await self._post("/embeddings", {"model": self.embedding_model, "input": texts})
+
+        if self._is_gemini:
+            model = quote(self.embedding_model.removeprefix("models/"), safe="-")
+            requests = [
+                {
+                    "model": f"models/{self.embedding_model.removeprefix('models/')}",
+                    "content": {"parts": [{"text": text}]},
+                    "taskType": task_type or "RETRIEVAL_QUERY",
+                }
+                for text in texts
+            ]
+            try:
+                response = await self._gemini_client.post(
+                    f"{GEMINI_API_BASE_URL}/models/{model}:batchEmbedContents",
+                    json={"requests": requests},
+                    headers={"x-goog-api-key": self._api_key},
+                )
+            except httpx.HTTPError as e:
+                logger.exception("Gemini embedding request failed")
+                raise LLMError(f"LLM provider unreachable: {type(e).__name__}") from e
+            if response.status_code >= 400:
+                logger.error("Gemini embedding endpoint returned HTTP %s", response.status_code)
+                raise LLMError(f"LLM provider returned HTTP {response.status_code}")
+            try:
+                data = response.json()
+            except ValueError as e:
+                raise LLMError("LLM provider returned invalid JSON") from e
+            try:
+                vectors = [item["values"] for item in data["embeddings"]]
+            except (KeyError, TypeError) as e:
+                raise LLMError("Unexpected embeddings response") from e
+        else:
+            data = await self._post("/embeddings", {"model": self.embedding_model, "input": texts})
+            try:
+                items = sorted(data["data"], key=lambda item: item["index"])
+                vectors = [item["embedding"] for item in items]
+            except (KeyError, TypeError) as e:
+                raise LLMError("Unexpected embeddings response") from e
+
         try:
-            items = sorted(data["data"], key=lambda item: item["index"])
-            vectors = [item["embedding"] for item in items]
-        except (KeyError, TypeError) as e:
+            if any(not isinstance(vector, list) or not vector for vector in vectors):
+                raise TypeError("Embedding vectors must be non-empty lists")
+        except TypeError as e:
             raise LLMError("Unexpected embeddings response") from e
         if len(vectors) != len(texts):
             raise LLMError("Embeddings count does not match the input")
@@ -96,6 +142,8 @@ class OpenAICompatibleClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+        if self._gemini_client is not None:
+            await self._gemini_client.aclose()
 
 
 def get_llm_client() -> LLMClient:
